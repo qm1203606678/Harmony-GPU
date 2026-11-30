@@ -117,3 +117,38 @@ LEFT JOIN counter_groups cg
 CROSS JOIN trace_bounds b
 
 ORDER BY counter_group, g.name, g.id;
+
+
+
+
+
+
+
+-- 第一批：0～5 秒
+SELECT
+    c.ts - b.start_ts AS time_ns,
+
+    ROW_NUMBER() OVER (
+        PARTITION BY c.ts, g.id
+        ORDER BY c.id
+    ) AS sample_no,
+
+    '[' || g.id || '] ' ||
+    COALESCE(g.name, 'Unnamed Counter') ||
+    CASE
+        WHEN g.unit IS NOT NULL AND g.unit <> ''
+        THEN ' (' || g.unit || ')'
+        ELSE ''
+    END AS counter_name,
+
+    c.value AS value
+
+FROM counter c
+JOIN gpu_counter_track g
+    ON c.track_id = g.id
+CROSS JOIN trace_bounds b
+
+WHERE c.ts >= b.start_ts
+  AND c.ts < b.start_ts + 5000000000
+
+ORDER BY c.ts, g.id, c.id;
