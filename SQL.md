@@ -152,3 +152,87 @@ WHERE c.ts >= b.start_ts
   AND c.ts < b.start_ts + 5000000000
 
 ORDER BY c.ts, g.id, c.id;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- 只需要执行一次，生成完整宽表 SQL
+
+SELECT
+'WITH params AS (
+    SELECT 0 AS start_s, 5 AS end_s
+),
+numbered AS (
+    SELECT
+        c.ts,
+        c.track_id,
+        c.value,
+        ROW_NUMBER() OVER (
+            PARTITION BY c.ts, c.track_id
+            ORDER BY c.id
+        ) AS sample_no
+    FROM counter AS c
+    CROSS JOIN trace_bounds AS b
+    CROSS JOIN params AS p
+    WHERE c.track_id IN (
+        SELECT id FROM gpu_counter_track
+    )
+    AND c.ts >= b.start_ts
+                + p.start_s * 1000000000
+    AND c.ts < b.start_ts
+                + p.end_s * 1000000000
+)
+SELECT
+    n.ts - b.start_ts AS time_ns,
+    ROUND(
+        (n.ts - b.start_ts) / 1e9, 9
+    ) AS time_s,
+    n.sample_no, ' ||
+
+(
+    SELECT GROUP_CONCAT(
+        'MAX(CASE WHEN n.track_id = ' ||
+        x.id ||
+        ' THEN n.value END) AS "' ||
+
+        REPLACE(
+            COALESCE(x.name, 'Unnamed Counter') ||
+
+            CASE
+                WHEN x.unit IS NOT NULL
+                     AND x.unit <> ''
+                THEN ' (' || x.unit || ')'
+                ELSE ''
+            END ||
+
+            ' [track_' || x.id || ']',
+            '"', '""'
+        ) || '"',
+        ', '
+    )
+
+    FROM (
+        SELECT id, name, unit
+        FROM gpu_counter_track
+        ORDER BY id
+    ) AS x
+)
+
+||
+
+' FROM numbered AS n
+  CROSS JOIN trace_bounds AS b
+  GROUP BY n.ts, n.sample_no
+  ORDER BY n.ts, n.sample_no;'
+
+AS generated_sql;
