@@ -1,74 +1,488 @@
+结合你补充的实际工作内容，我建议将 GPU 部分的研究定位确定为：
 
-# TSV 文件目录
-$folder = "D:\GPU_Analysis\chunks"
+**以华为 Mate90 为研究对象，以其他安卓旗舰机为对照，通过 3DMark Steel Nomad Light（SNL）高负载场景下的 GPU Counters 数据，分析不同终端的 GPU 负载特征、算力利用情况及内存访问特征，识别 Mate90 当前架构中可能存在的性能瓶颈，为后续优化提供依据。**
 
-# 合并后的输出文件
-$output = "D:\GPU_Analysis\GPU_Counters_all.tsv"
+这条研究主线能够直接对应 SOW 中的三项验收要求。
 
-# 按文件名顺序读取
-$files = @(
-    Get-ChildItem -LiteralPath $folder `
-        -Filter "GPU_*.tsv" -File |
-    Sort-Object Name
-)
+我整理了一份 **4 页的 Word 撰写提纲**，包含完整三级标题、各节写作内容、跨平台指标对应关系、实际数据分析示例及后续研究方向。
 
-if ($files.Count -eq 0) {
-    throw "没有找到 TSV 文件"
-}
+:codex-file-citation{path="D:/Workspace/HarmonyOS/一阶段验收报告_GPU部分撰写提纲.docx" purpose="output"}
 
-$encoding = [System.Text.UTF8Encoding]::new($true)
+---
 
-$writer = [System.IO.StreamWriter]::new(
-    $output, $false, $encoding
-)
+# 一、建议采用的报告目录
 
-$header = $null
-$totalRows = 0
+建议保留组长原有的一级标题及章节编号，调整 GPU 相关的二级标题，增加以下三级标题。
 
-try {
-    foreach ($file in $files) {
+## 第一章　研究背景及研究意义
 
-        Write-Host "正在合并: $($file.Name)"
+这一章建议配合组长撰写两至三段 GPU 相关背景，无须单独展开成完整章节。
 
-        $reader = [System.IO.StreamReader]::new(
-            $file.FullName,
-            [System.Text.Encoding]::UTF8,
-            $true
-        )
+主要介绍移动终端图形负载增长、GPU 算力需求、内存带宽压力、功耗约束，以及研究 GPU 实际算力利用效率的必要性。
 
-        try {
-            $currentHeader = $reader.ReadLine()
+## 第二章　业界已有技术
 
-            if ([string]::IsNullOrEmpty($currentHeader)) {
-                throw "文件为空: $($file.Name)"
-            }
+### 2.3　移动 GPU 计算与访存架构及性能分析技术
 
-            # 只写入一次表头
-            if ($null -eq $header) {
-                $header = $currentHeader
-                $writer.WriteLine($header)
-            }
-            elseif ($currentHeader -cne $header) {
-                throw "表头不一致: $($file.Name)"
-            }
+- **2.3.1　图形流水线与着色器并行执行**
+- **2.3.2　分块渲染、缓存复用与外存访问**
+- **2.3.3　基于硬件性能计数器的瓶颈分析方法**
 
-            # 逐行追加，不一次性读入内存
-            while ($null -ne ($line = $reader.ReadLine())) {
-                if ($line.Length -gt 0) {
-                    $writer.WriteLine($line)
-                    $totalRows++
-                }
-            }
-        }
-        finally {
-            $reader.Dispose()
-        }
-    }
-}
-finally {
-    $writer.Dispose()
-}
+## 第三章　高负载场景算力与内存供给分析
 
-Write-Host "合并完成！"
-Write-Host "数据行数: $totalRows"
-Write-Host "输出文件: $output"
+### 3.4　SNL 场景下 GPU 负载特征与算力、内存瓶颈分析
+
+- **3.4.1　测试场景、对比平台与分析区间**
+- **3.4.2　跨平台 GPU 计数器的定义与可比性**
+- **3.4.3　整机表现与分阶段 GPU 负载特征**
+- **3.4.4　着色器执行特征与算力供给分析**
+- **3.4.5　外部访存特征与内存供给分析**
+- **3.4.6　Mate90 的主要性能制约因素与阶段结论**
+
+## 第四章　后续工作方向
+
+### 4.4　GPU 算力利用与访存瓶颈验证
+
+- **4.4.1　着色器执行效率与指令优化验证**
+- **4.4.2　访存带宽与数据依赖验证**
+- **4.4.3　持续负载下的性能与能效评估**
+
+我最建议修改的是组长原拟的 **“GPU 架构与指令优化分析”**。这个标题容易让验收专家期待看到 GPU 指令集、着色器反汇编、编译器优化以及优化前后的性能收益。你目前的主要成果是跨终端 GPU Counters 对比分析，新标题能更准确地体现你的工作量和研究价值。
+
+# 二、第二章应该怎么写
+
+这一章主要为第三章的实测分析提供理论依据，建议占 GPU 全部篇幅的 **20% 左右**。
+
+### 2.3.1 图形流水线与着色器并行执行
+
+重点介绍以下内容：
+
+- GPU 图形渲染流水线与计算流水线。
+- Vertex Shader、Fragment Shader、Compute Shader 的工作特点。
+- Shader Core、EU、ALU 等执行资源。
+- Warp、线程并行度与访存延迟隐藏机制。
+- 指令依赖、寄存器压力及执行停顿。
+
+这一节最终要解释一个与你课题密切相关的问题：
+
+**为什么一款 GPU 即使具有较高的理论 FP32 算力，实际图形负载中的执行效率仍可能偏低？**
+
+### 2.3.2 分块渲染、缓存复用与外存访问
+
+建议重点介绍：
+
+- 移动 GPU 的 Tile-Based Rendering 架构。
+- 纹理采样及纹理缓存机制。
+- GPU 多级缓存与共享内存访问路径。
+- 内存带宽、访存延迟和数据局部性。
+- 数据搬运对 GPU 性能及能效的影响。
+
+这一节为后续分析 EU 等待、纹理访问停顿、Cache Miss 和外存带宽提供理论基础。
+
+### 2.3.3 基于硬件性能计数器的瓶颈分析方法
+
+这部分与你实际完成的工作结合最紧密。建议介绍 GPU Counters 的采集原理、指标分类、统计口径以及计算受限和访存受限的判断方法。
+
+可以参考以下官方资料：
+
+- [华为 GPU Counters 指标定义](https://developer.huawei.com/consumer/en/doc/Tools-Guides/gpu-counters-0000001886127538/)
+- [Arm Mali Offline Compiler 着色器分析方法](https://developer.arm.com/Tools%20and%20Software/Mali%20Offline%20Compiler)
+- [Khronos 移动 GPU 分块渲染技术指南](https://docs.vulkan.org/guide/latest/tile_based_rendering_best_practices.html)
+
+# 三、第三章应该怎么写
+
+**这是你整个一阶段验收报告的核心，建议占 GPU 正文篇幅的 70% 左右。**
+
+建议按照场景、实验、负载、算力、访存、瓶颈的顺序展开，围绕 Mate90 组织分析，每款安卓对照机都用来帮助解释 Mate90 的表现。
+
+## 3.4.1 测试场景、对比平台与分析区间
+
+这一节对应 SOW 中的**场景分析**。
+
+需要回答以下问题：
+
+- 为什么选用 3DMark SNL？
+- SNL 具有什么样的 GPU 高负载特征？
+- 为什么选取这些安卓终端作为对照？
+- 不同设备的测试负载是否具有可比性？
+- 如何确定有效分析时间区间？
+
+建议提供测试设备信息表、测试环境说明、SNL 场景截图，以及各设备 GPU 负载随时间变化的曲线。
+
+尤其要说明 Mate90 上实际使用的 SNL 运行方式、测试版本、图形 API 和内部渲染分辨率。
+
+## 3.4.2 跨平台 GPU 计数器的定义与可比性
+
+**我非常建议你单独设置这一节。** 它直接关系到整份跨平台分析的可信度。
+
+例如，华为平台可能提供：
+
+- EU Utilization
+- EU Stall
+- Shader Core Active
+- Compute Queue Active
+- External Memory Read Bandwidth
+
+而你已有的一加 12 数据中包含：
+
+- Shader ALU Capacity Utilized
+- Shaders Busy
+- Texture Fetch Stall
+- Time Compute
+- Read Total
+
+这些指标能够从不同角度描述相似的硬件活动，但统计分母、计量范围和硬件机制可能存在差异。
+
+建议将指标分为三类：
+
+1. **可直接横向比较。** 测试条件一致的图形测试 FPS、同口径任务耗时等。
+2. **统一统计口径后比较。** 外存读写带宽、每帧数据访问量等。
+3. **主要用于机内分析。** EU 利用率、ALU 容量利用率、特定硬件模块停顿比例等。
+
+这一节也能体现你在多平台数据整理和分析方法上的研究工作量。
+
+## 3.4.3 整机表现与分阶段 GPU 负载特征
+
+这一节对应 SOW 中的**负载特征分析**。
+
+建议从三个层次展开。
+
+**第一层，整体性能表现。**
+
+分析各设备的 SNL 得分、平均 FPS、GPU 频率、负载变化及持续运行表现。
+
+**第二层，负载构成。**
+
+分析顶点处理、片元着色、计算任务、纹理采样等不同类型工作的占比和变化规律，具体以各平台实际开放的计数器为准。
+
+**第三层，典型场景分段。**
+
+选取具有明显不同负载特征的场景区间，例如：
+
+- 片元着色占比较高的区间。
+- 计算着色活动较强的区间。
+- 纹理访问密集的区间。
+- 外存带宽需求较高的区间。
+
+你之前的一加 12 分析已经提供了很好的写作素材。
+
+在两个同频窗口内，GPU 总体利用率均约为 42.05%，但平均读取带宽分别为 22.12 GB/s 和 10.32 GB/s，纹理获取停顿分别为 24.00% 和 14.44%。
+
+这说明总体利用率相近时，GPU 内部的负载构成仍然可能存在明显差异。[一加 12 SNL 实测分析](D:/Workspace/HarmonyOS/OnePlus12_SNL_GPU_Analysis.html)
+
+你可以进一步在 Mate90 上寻找对应的场景片段，分析这种变化是否同样存在，以及 Mate90 的执行资源和访存系统如何响应。
+
+## 3.4.4 着色器执行特征与算力供给分析
+
+这一节对应验收要求中的**当前终端架构算力瓶颈分析**。
+
+建议重点围绕四个问题撰写：
+
+1. Mate90 的 GPU 是否持续获得充足的工作任务？
+2. Shader Core 活跃期间，EU 实际执行指令的效率如何？
+3. EU 未充分执行时，主要表现为空闲还是停顿？
+4. 不同类型的负载对执行效率有什么影响？
+
+如果你与华为专家此前讨论的“FP32 算力较强，但 EU 利用率偏低”仍是研究重点，可以将其作为这一节的核心研究问题。
+
+建议重点制作以下图表：
+
+- GPU 频率与负载变化曲线。
+- Shader Core Active、EU Utilization、EU Stall 联合时序图。
+- 不同负载阶段的 EU 利用率分布图。
+- 各终端着色器执行特征对比图。
+
+这里需要注意，华为公开文档中 EU Utilization 的分母是 Shader Core 活动时间，因此不能直接将其解释为理论 FP32 峰值算力的实现比例。[华为计数器定义](https://developer.huawei.com/consumer/en/doc/Tools-Guides/gpu-counters-0000001886127538/)
+
+## 3.4.5 外部访存特征与内存供给分析
+
+这一节对应验收要求中的**内存瓶颈分析**，也是我认为你最值得深入挖掘的部分。
+
+建议从四个方面展开：
+
+- **内存带宽需求。** GPU 外存读取、写入、总带宽、峰值及持续时间。
+- **缓存与纹理访问。** 纹理访问压力、缓存命中情况、数据局部性和纹理采样停顿。
+- **访存与计算的耦合关系。** 分析外存访问增加时，EU 利用率、执行停顿以及 GPU 耗时如何变化。
+- **内存容量与资源占用。** 在数据允许的情况下分析 GPU 资源占用峰值、驻留压力及资源回收现象。
+
+这里最有研究价值的问题是：
+
+**Mate90 出现较多的数据等待时，究竟是内存带宽供给不足、访存延迟较高、缓存复用不足，还是并行度不足以隐藏等待？**
+
+这些原因对应不同的优化方向。即使一阶段尚不能完全区分，也可以通过实测数据缩小问题范围，明确有待进一步验证的机制。
+
+## 3.4.6 Mate90 的主要性能制约因素与阶段结论
+
+这一节建议独立保留，集中回答项目验收最关心的研究结论。
+
+每一项结论按照以下结构组织：
+
+> **实测现象 → 跨平台对比 → 原因分析 → 证据强度 → 后续验证方向**
+
+例如，假如你的数据确实观察到 EU 停顿与访存压力同步增加，可以采用下面的写法：
+
+> 在 SNL 的部分高负载区间内，Mate90 GPU 着色器核心保持较高的活动水平，同时执行单元利用率下降，数据等待相关指标上升。结合同期外存读取及纹理访问特征，推测数据访问等待可能是限制该阶段算力发挥的因素之一。后续需要通过不同工作集规模、访存模式及并行度条件下的对照实验，进一步区分带宽供给、访问延迟及缓存复用对执行效率的影响。
+
+这段是条件性写作示例。工作区中暂未找到 Mate90 最新的 Counters 原始数据，具体指标和结论需要结合你的实测情况填写。
+
+# 四、第四章应该怎么写
+
+建议将第四章与第三章发现的问题逐一对应。
+
+你近期准备的 MateGpuBench 微基准程序正好可以作为这一章的技术基础。
+
+### 4.4.1 着色器执行效率与指令优化验证
+
+利用 `compute` 纯计算实验研究：
+
+- GPU 实际可达 FP32 吞吐能力。
+- 运算密度与 EU 利用率之间的关系。
+- 指令依赖、并行度及寄存器压力的影响。
+- 着色器指令优化的潜在收益。
+
+### 4.4.2 访存带宽与数据依赖验证
+
+利用 `copy` 和 `chase` 实验研究：
+
+- GPU 顺序读写条件下的有效带宽。
+- 工作集规模对缓存复用的影响。
+- 数据依赖引起的访问等待。
+- 并行度对访存延迟隐藏能力的影响。
+
+### 4.4.3 持续负载下的性能与能效评估
+
+进一步研究 GPU 频率、温度、算力利用效率及内存访问之间的关系。在具备可靠功耗数据后，分析单位帧能耗和持续性能。
+
+已有微基准程序可以为这些研究提供实验手段。[MateGpuBench 实验说明](D:/Workspace/HarmonyOS/MateGpuBench/README.md)｜[测量方法](D:/Workspace/HarmonyOS/MateGpuBench/MEASUREMENT.md)
+
+---
+
+# 五、我对你撰写这部分报告的总体建议
+
+如果 GPU 部分计划撰写约 15～20 页，我建议按以下篇幅分配：
+
+- **第一章背景补充**　约 0.5～1 页
+- **第二章业界技术**　约 3～4 页
+- **第三章实测与瓶颈分析**　约 10～13 页
+- **第四章后续工作**　约 1.5～2 页
+
+具体页数是写作建议，可根据组长要求调整。
+
+另外，建议你在实际撰写时始终围绕三个研究问题组织材料：
+
+- **SNL 场景究竟向 GPU 提出了怎样的算力和内存需求？**
+- **面对相同负载，Mate90 与其他安卓旗舰机在资源利用和负载响应方面存在哪些差异？**
+- **Mate90 当前 GPU 架构中，哪些因素可能限制了理论算力向实际渲染性能的转化？**
+
+尤其是第三个问题，我认为最能体现你在这个华为横向项目中的研究价值。
+
+一阶段能够通过跨平台实测，明确负载特征、识别主要性能制约因素、提出有数据依据的优化方向，就已经形成了与 SOW 验收要求高度对应的研究成果。
+
+
+
+
+
+我调研了截至 **2026 年 12 月 14 日**能够查到的厂商公开资料，重点覆盖苹果 A20 Pro、高通第六代骁龙 8 旗舰平台、小米玄戒 O3，并补充了联发科天玑 9600 Pro。
+
+结合你目前负责的 Mate90 GPU Counters 分析工作，我将调研内容整理成了一份 **6 页 Word 文档，包含可直接用于验收报告的正文参考稿、四家厂商技术对比、SNL 场景分析示例以及 20 条可点击的参考文献。**
+
+:codex-file-citation{path="D:/Workspace/HarmonyOS/业界已有技术_移动GPU架构与能效调研.docx" purpose="output"}
+
+下面是我认为对你当前研究最有价值的内容。
+
+# 一、苹果 A20 Pro：执行效率与片上资源管理
+
+目前苹果正式公开的旗舰型号为 A20 Pro，搭载于 iPhone 18 Pro 系列。
+
+根据苹果官方资料，其主要技术特点包括：
+
+- 2 nm 制程工艺。
+- 7 核 GPU，集成神经网络加速器。
+- 支持硬件加速光线追踪。
+- 相比 A19 Pro，GPU 性能最高提升 40%，内存带宽提升 50%。
+- 采用芯片晶粒与内存并排的封装方式，改善芯片散热路径。
+
+以上提升幅度为苹果官方代际比较数据。[苹果 A20 Pro 发布资料](https://www.apple.com.cn/newsroom/2026/09/apple-debuts-iphone-18-pro-and-iphone-18-pro-max/) · [官方技术规格](https://www.apple.com.cn/iphone-18-pro/specs/)
+
+### 1. Dynamic Caching 动态缓存技术
+
+这是我认为你**最值得深入研究的苹果 GPU 技术**。
+
+苹果在 A17 Pro 和 M3 上公开了这项架构设计，其主要思想是根据着色器程序不同执行阶段的实际需求，动态分配和释放片上寄存器资源。
+
+传统静态资源分配方式可能受到着色器最大寄存器需求的限制。动态分配能够提高片上存储资源利用效率，使更多线程同时驻留，从而增加可供调度的就绪指令，改善访存延迟隐藏能力。[Apple GPU 架构技术讲解](https://developer.apple.com/videos/play/tech-talks/111375/)
+
+这项技术可以为你的研究提供几个分析方向：
+
+- EU 利用率是否受到寄存器资源的限制？
+- GPU 是否具备足够的线程并行度来隐藏访存延迟？
+- Shader Core 活跃时，为什么 EU 仍然存在大量停顿？
+
+### 2. TBDR 分块延迟渲染技术
+
+苹果 GPU 将完整画面划分成多个图块，在片上存储中处理相关渲染数据。
+
+其主要收益包括减少中间渲染结果的外存读写、降低内存带宽需求，以及减少数据搬运产生的功耗。[Apple TBDR 技术文档](https://developer.apple.com/documentation/metal/tailor-your-apps-for-apple-gpus-and-tile-based-deferred-rendering)
+
+对于你的项目，这项技术可以联系 GPU 外存读取量、片元着色负载、缓存复用效率等指标进行分析。
+
+# 二、高通骁龙：切片式架构与高速片上存储
+
+高通于 2026 年 9 月发布了第六代骁龙 8 超级至尊版和第六代骁龙 8 至尊版，延续并发展了 Adreno GPU 架构。[高通官方发布资料](https://www.qualcomm.com/news/releases/2026/09/snapdragon-leads-the-agentic-ai-age-with-two-of-the-world-s-fast)
+
+### 1. Sliced Architecture 切片式 GPU 架构
+
+高通从初代骁龙 8 至尊版开始引入切片式 GPU 架构，通过相对独立的着色处理资源改善任务分配和并发执行能力。
+
+值得关注的研究问题包括：
+
+- 不同类型渲染任务的并行执行能力。
+- 着色器资源利用率。
+- 工作负载在不同执行资源之间的分配效率。
+- GPU 内部计算与访存资源的匹配关系。
+
+[高通 Adreno GPU 架构介绍](https://www.qualcomm.com/processors/adreno)
+
+### 2. Adreno HPM 高速片上存储
+
+高通在新一代 Adreno Neural Fusion 技术介绍中披露了**三切片 GPU 架构、矩阵计算核心以及 18 MB HPM（High Performance Memory）**设计。
+
+HPM 允许部分渲染中间结果和计算数据保留在 GPU 内部，减少重复访问系统内存产生的延迟和功耗。
+
+高通还通过 Vulkan 的 `VK_QCOM_tile_memory_heap` 扩展，在支持该功能的设备上允许开发者显式管理部分片上存储。
+
+例如，几何渲染阶段产生的法线、深度和颜色数据，如果随后多个渲染阶段均需要访问，就可以考虑利用 HPM 提高数据复用效率。[高通 Neural Fusion 架构介绍](https://www.qualcomm.com/news/onq/2026/09/adreno-neural-fusion-ai-rendering) · [高通 Tile Memory Heap 技术详解](https://www.qualcomm.com/developer/blog/2026/05/high-performance-memory-extension-optimize-memory)
+
+**这项技术与你负责的内存供给及访存瓶颈分析高度相关。**
+
+另外，你之前测试的一加 12 搭载的是骁龙 8 Gen 3、Adreno 750。分析已有数据时，需要注意它与后续切片式 Adreno 的架构代际差异。[一加 12 官方规格](https://www.oneplus.com/ca_en/12/specs)
+
+# 三、小米玄戒 O3：GPU 与内存子系统协同优化
+
+玄戒 O3 是本次调研中与你的项目关联度非常高的一款芯片，因为小米直接公布了 **3DMark Steel Nomad Light** 的代际性能提升数据。
+
+根据小米公司和 Arm 的公开资料，玄戒 O3 具有以下特点：
+
+- 16 核 Arm Mali G2-Ultra NX GPU。
+- 8 个 NX 神经网络加速器。
+- 16 MB 系统级缓存（SLC）。
+- 支持 LPDDR6。
+- 平台内存带宽达到 113.8 GB/s。
+- 小米公布的 SNL 测试表现相比上一代玄戒 O1 提升 85%。
+
+[小米公司玄戒 O3 技术说明](https://www.sohu.com/a/1066889700_231544) · [Arm 官方芯片与终端确认](https://newsroom.arm.com/blog/neural-dawn-game-available-to-download)
+
+### 1. 新一代着色器执行引擎
+
+Arm 在 Mali G2-Ultra NX 上重新设计了执行引擎，并提高了每个 Warp 可使用的寄存器数量，官方披露最高可达前代的两倍。
+
+这有助于支持更加复杂的着色器程序，缓解部分寄存器资源压力。[Arm Mali G2-Ultra NX 架构详解](https://newsroom.arm.com/blog/arm-mali-g2-ultra-nx-ai-native-mobile-graphics)
+
+### 2. 延迟顶点着色技术（DVS）
+
+Arm 的 Deferred Vertex Shading 技术将符合条件的顶点着色工作推迟至主渲染阶段，前期分箱阶段主要生成图元分布信息。
+
+这种设计能够减少不同渲染阶段之间的数据传输，降低几何密集型场景的内存带宽需求。[Arm Mali G2 性能计数器及架构手册](https://arm-software.github.io/libGPUCounters/mali_g2_counter_reference.html)
+
+### 3. 系统级缓存与内存带宽
+
+玄戒 O3 的 16 MB SLC 和 LPDDR6 内存子系统值得在报告中单独介绍。
+
+但需要注意三个指标的含义：
+
+- **113.8 GB/s** 是小米公布的平台内存带宽规格，GPU 在具体场景中实际获得的带宽需要测量。
+- **82 ns** 是小米公开资料中描述的 CPU 访存时延，GPU 访存延迟需要独立验证。
+- **SNL 提升 85%** 是小米相对玄戒 O1 的厂商测试结果，适合用于说明技术演进，跨平台比较仍以项目实测为准。
+
+# 四、联发科天玑 9600 Pro：动态缓存与异构协同
+
+我额外调研天玑 9600 Pro，是因为它与玄戒 O3 采用了同系列的 **Arm Mali G2-Ultra NX GPU**，非常适合研究相同 GPU IP 在不同 SoC 集成方案下的表现差异。
+
+其值得关注的技术包括：
+
+- GPU Dynamic Cache 动态缓存架构。
+- GPU 与 NPU 即时同步互连。
+- LPDDR6 内存支持。
+- 神经网络渲染架构。
+
+联发科公开的 GPU Dynamic Cache 技术允许 GPU 协调利用系统缓存和内存，使部分关键游戏数据通过系统缓存传输，从而节省外部内存带宽并降低功耗。[天玑 9600 Pro 官方资料](https://www.mediatek.com/zh-cn/products/smartphones/mediatek-dimensity-9600-pro) · [联发科动态缓存技术介绍](https://www.mediatek.com/zh-cn/press-room/mediatek-held-dimensity-developer-conference-2026-mddc2026)
+
+这里还存在一个值得在报告中说明的细节。苹果的 Dynamic Caching 主要涉及着色器核心内部资源的动态管理，联发科的 GPU Dynamic Cache 则侧重系统缓存与内存之间的数据调度。两者名称相近，作用层级不同。
+
+# 五、这些业界技术对 Mate90 研究的启示
+
+综合上述厂商的技术演进，我认为可以归纳出四条值得你在报告中重点讨论的研究方向。
+
+### 方向一：提高 GPU 有效算力利用率
+
+代表技术为苹果动态寄存器分配、高通切片式架构和 Arm 新一代执行引擎。
+
+建议关联 Mate90 以下计数器：
+
+- EU Utilization
+- EU Stall
+- EU Idle
+- Concurrent Warps
+- Instructions Diverged
+
+### 方向二：减少 GPU 外部内存访问
+
+代表技术为苹果 TBDR、高通 HPM、Arm DVS。
+
+建议关联：
+
+- External Memory Read Bandwidth
+- External Memory Write Bandwidth
+- External Memory Read by TU
+- External Memory Read by L2 Cache
+- Texels Sampled
+
+### 方向三：优化内存供给与访问延迟
+
+代表技术为玄戒 O3 的系统级缓存与 LPDDR6、联发科动态缓存架构。
+
+重点研究 EU 等待、缓存行为、实际访存带宽与并行度之间的关系。
+
+### 方向四：提高持续性能与能效
+
+代表技术为苹果 A20 Pro 的封装散热设计，以及各厂商的片上数据复用和神经渲染技术。
+
+重点关注相同负载下的持续频率、GPU 执行耗时、温度变化和每帧能耗。
+
+上述华为计数器名称来自官方公开文档，具体可用性以 Mate90 实际导出结果为准。[华为 GPU Counters 官方定义](https://developer.huawei.com/consumer/en/doc/Tools-Guides/gpu-counters-0000001886127538/)
+
+---
+
+# 六、建议最终写入报告的章节结构
+
+结合这次调研，我建议你沿用之前确定的技术分类框架，将厂商案例融入对应的技术原理中。
+
+**2.3 移动 GPU 的计算、访存与能效优化技术**
+
+**2.3.1 图形流水线与着色器并行执行**
+
+- 苹果 Dynamic Caching
+- 高通 Adreno 切片式架构
+- Arm Mali G2-Ultra NX 执行引擎
+- 神经网络渲染与专用计算单元
+
+**2.3.2 分块渲染、缓存复用与外存访问**
+
+- 苹果 TBDR 分块延迟渲染
+- 高通 HPM 高速片上存储
+- Arm DVS 延迟顶点着色
+- 小米系统级缓存与 LPDDR6
+- 联发科 GPU Dynamic Cache
+
+**2.3.3 基于硬件性能计数器的瓶颈分析方法**
+
+- GPU 算力利用效率分析
+- GPU 访存带宽及延迟分析
+- 跨平台性能计数器比较方法
+- 持续性能与能效评估方法
+
+最后，建议你在第二章结尾采用类似下面这段总结，自然引出第三章的实测研究：
+
+> 综合业界移动 GPU 架构及能效优化技术的发展趋势可以发现，提升着色器执行效率、增强片上数据复用能力、降低外部存储访问开销以及改善计算资源与内存资源之间的匹配关系，已成为移动 GPU 性能优化的重要方向。受限于移动终端的功耗、散热及存储带宽条件，GPU 理论计算能力与实际场景中的有效计算能力之间可能存在较大差异。因此，有必要结合典型高负载图形场景，通过硬件性能计数器对不同终端的计算资源利用情况、访存行为及执行停顿特征进行深入分析，进一步识别当前终端架构中的算力及内存供给瓶颈，为后续 GPU 架构优化与资源调度策略研究提供依据。
+
+**这段总结可以作为第二章与第三章之间的衔接，也能让你的业界技术调研直接服务于一阶段的验收目标。**
